@@ -47,7 +47,7 @@ public final class CmsAudio {
     }
 
     public static Optional<AudioClip> clip(MinecraftServer server, String id) {
-        return AudioStore.list(server).stream().filter(c -> c.id().equals(id)).findFirst();
+        return AudioStore.find(server, id);
     }
 
     /** Tells every player the world's files, which their clients then fetch. */

@@ -223,6 +223,15 @@ public final class AudioStore {
         return Optional.empty();
     }
 
+    /** The entry of the one file {@code id} (reads only that file, unlike {@link #list}). */
+    public static Optional<AudioClip> find(MinecraftServer server, String id) {
+        return file(server, id).map(file -> {
+            String fileName = file.getFileName().toString();
+            String ext = fileName.substring(fileName.lastIndexOf('.') + 1);
+            return new AudioClip(id, name(file.getParent(), id), secondsOfFile(ext, file), (int) file.toFile().length());
+        });
+    }
+
     /** Removes the file of {@code id}; whether there was one. */
     public static boolean delete(MinecraftServer server, String id) {
         Optional<Path> file = file(server, id);
