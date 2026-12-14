@@ -150,6 +150,28 @@ public final class AudioPackets {
         }
     }
 
+    /**
+     * Server → client: play the files {@code parts} one after the other, without a gap, as the clip {@code key}. A part
+     * is a file id, or {@code pause:<milliseconds>} (see {@link CmsAudio#pause}). The client waits until it holds every file.
+     */
+    public record PlaySequence(String key, java.util.List<String> parts, float volume, float range, Anchor anchor)
+            implements CustomPacketPayload {
+        public static final int MAX_PARTS = 64;
+        public static final Type<PlaySequence> TYPE = new Type<>(CreateMediaSystems.id("audio_play_sequence"));
+        public static final StreamCodec<ByteBuf, PlaySequence> CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(128), PlaySequence::key,
+                ByteBufCodecs.stringUtf8(64).apply(ByteBufCodecs.list(MAX_PARTS)), PlaySequence::parts,
+                ByteBufCodecs.FLOAT, PlaySequence::volume,
+                ByteBufCodecs.FLOAT, PlaySequence::range,
+                Anchor.CODEC, PlaySequence::anchor,
+                PlaySequence::new);
+
+        @Override
+        public Type<PlaySequence> type() {
+            return TYPE;
+        }
+    }
+
     /** Server → client: stop the clip {@code key}. */
     public record StopClip(String key) implements CustomPacketPayload {
         public static final Type<StopClip> TYPE = new Type<>(CreateMediaSystems.id("audio_stop"));
@@ -172,6 +194,7 @@ public final class AudioPackets {
         registrar.playToClient(FileChunk.TYPE, FileChunk.CODEC, (payload, context) -> ClientAudio.chunk(payload));
         registrar.playToClient(UploadResult.TYPE, UploadResult.CODEC, (payload, context) -> ClientAudio.uploaded(payload));
         registrar.playToClient(PlayClip.TYPE, PlayClip.CODEC, (payload, context) -> ClientAudio.play(payload));
+        registrar.playToClient(PlaySequence.TYPE, PlaySequence.CODEC, (payload, context) -> ClientAudio.playSequence(payload));
         registrar.playToClient(StopClip.TYPE, StopClip.CODEC, (payload, context) -> ClientAudio.stop(payload));
         registrar.playToServer(RequestFile.TYPE, RequestFile.CODEC, (payload, context) -> {
             ServerPlayer player = (ServerPlayer) context.player();

@@ -128,7 +128,7 @@ public final class AudioStore {
         return clean.length() > MAX_NAME_LENGTH ? clean.substring(0, MAX_NAME_LENGTH) : clean;
     }
 
-    private static Path folder(MinecraftServer server) {
+    static Path folder(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("create_media_systems").resolve("audio");
     }
 

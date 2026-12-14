@@ -18,6 +18,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * {@link AudioStore#MAX_FILE_BYTES}) into the world; CMS keeps them, hands every client a copy, and plays them as
  * <em>clips</em> where a mod says: at a point, all around the listener, or inside moving carriages.
  *
+ * <p>Text to speech: {@link Tts}. Sequences of files played without a gap: {@link #playSequence}.
+ *
  * <p>Server side: {@link #clips}, {@link #play}, {@link #playAt}, {@link #stop}. Client side (screens): see
  * {@link ClientAudio}. A clip is named by its {@code key}; playing a key again replaces the clip of that key.
  */
@@ -72,6 +74,48 @@ public final class CmsAudio {
         List<ServerPlayer> near = level.players().stream()
                 .filter(player -> player.position().distanceToSqr(at) <= (double) range * range).toList();
         play(near, key, fileId, volume, range, new Anchor.Fixed(at));
+    }
+
+    /** The prefix of a part of a sequence that is silence: {@code pause:<milliseconds>}. */
+    public static final String PAUSE_PREFIX = "pause:";
+
+    /** A sequence part that is {@code millis} of silence. */
+    public static String pause(int millis) {
+        return PAUSE_PREFIX + Math.max(0, Math.min(10_000, millis));
+    }
+
+    /** The milliseconds of a {@link #pause} part, or -1 if {@code part} is not one. */
+    public static int pauseMillis(String part) {
+        if (part == null || !part.startsWith(PAUSE_PREFIX)) {
+            return -1;
+        }
+        try {
+            return Math.max(0, Math.min(10_000, Integer.parseInt(part.substring(PAUSE_PREFIX.length()))));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Plays {@code parts} (file ids and {@link #pause}s) one after the other, without a gap, as the clip {@code key}.
+     * The clients first fetch what they lack; the whole sequence then starts together, so no part arrives late.
+     */
+    public static void playSequence(Collection<ServerPlayer> players, String key, List<String> parts, float volume,
+                                    float range, Anchor anchor) {
+        List<String> valid = parts.stream().filter(part -> AudioStore.isId(part) || pauseMillis(part) >= 0)
+                .limit(AudioPackets.PlaySequence.MAX_PARTS).toList();
+        if (players.isEmpty() || valid.isEmpty()) {
+            return;
+        }
+        var packet = new AudioPackets.PlaySequence(key, valid, Math.max(0, Math.min(1, volume)), Math.max(1, range), anchor);
+        players.forEach(player -> PacketDistributor.sendToPlayer(player, packet));
+    }
+
+    /** {@link #playSequence} at {@code at}, for the players of {@code level} within {@code range} blocks of it. */
+    public static void playSequenceAt(ServerLevel level, Vec3 at, String key, List<String> parts, float volume, float range) {
+        List<ServerPlayer> near = level.players().stream()
+                .filter(player -> player.position().distanceToSqr(at) <= (double) range * range).toList();
+        playSequence(near, key, parts, volume, range, new Anchor.Fixed(at));
     }
 
     /** Stops the clip {@code key} for {@code players}. */

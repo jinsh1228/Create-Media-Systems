@@ -183,6 +183,7 @@ public class CreateMediaSystems {
 
     public CreateMediaSystems(IEventBus modBus, ModContainer container) {
         ServerConfig.register(modBus, container);
+        org.haruyq.createmediasystems.api.Tts.register(container);
         SOUNDS.register(modBus);
         COMPONENTS.register(modBus);
         BLOCKS.register(modBus);

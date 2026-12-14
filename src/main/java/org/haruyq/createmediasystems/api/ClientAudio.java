@@ -41,6 +41,11 @@ public final class ClientAudio {
     private static Consumer<AudioPackets.UploadResult> uploadListener = result -> {
     };
 
+    private static final List<PendingSequence> SEQUENCES = new ArrayList<>();
+
+    private record PendingSequence(AudioPackets.PlaySequence play, long since) {
+    }
+
     private record Pending(AudioPackets.PlayClip play, long since) {
     }
 
@@ -51,7 +56,9 @@ public final class ClientAudio {
     public static void register() {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> PLAYING.values().removeIf(
                 sound -> sound.isStopped() || !Minecraft.getInstance().getSoundManager().isActive(sound) && ageOf(sound) > 40));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> pumpSequences());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            SEQUENCES.clear();
             catalog = List.of();
             PARTS.clear();
             REQUESTED.clear();
@@ -174,7 +181,63 @@ public final class ClientAudio {
         }
     }
 
+    static void playSequence(AudioPackets.PlaySequence play) {
+        SEQUENCES.removeIf(pending -> pending.play().key().equals(play.key()));
+        SEQUENCES.add(new PendingSequence(play, System.currentTimeMillis()));
+        pumpSequences();
+    }
+
+    /** Starts each waiting sequence whose files have all arrived; drops those that waited too long. */
+    private static void pumpSequences() {
+        if (SEQUENCES.isEmpty()) {
+            return;
+        }
+        for (var it = SEQUENCES.iterator(); it.hasNext();) {
+            PendingSequence pending = it.next();
+            if (System.currentTimeMillis() - pending.since() > WAIT_MILLIS) {
+                it.remove();
+                continue;
+            }
+            boolean ready = true;
+            for (String part : pending.play().parts()) {
+                if (CmsAudio.pauseMillis(part) < 0 && file(part) == null) {
+                    ready = false;
+                    if (REQUESTED.add(part)) {
+                        PacketDistributor.sendToServer(new AudioPackets.RequestFile(part));
+                    }
+                }
+            }
+            if (ready) {
+                it.remove();
+                startSequence(pending.play());
+            }
+        }
+    }
+
+    private static void startSequence(AudioPackets.PlaySequence play) {
+        Util.backgroundExecutor().execute(() -> {
+            try {
+                List<ClipDecoder.Pcm> pcm = new ArrayList<>();
+                for (String part : play.parts()) {
+                    int pause = CmsAudio.pauseMillis(part);
+                    Path file = pause < 0 ? file(part) : null;
+                    if (pause >= 0) {
+                        pcm.add(ClipDecoder.silence(pause, 8000));
+                    } else if (file != null) {
+                        pcm.add(ClipDecoder.decode(file));
+                    }
+                }
+                ClipDecoder.Pcm joined = ClipDecoder.join(pcm);
+                Minecraft.getInstance().execute(() -> begin(
+                        new AudioPackets.PlayClip(play.key(), "", play.volume(), play.range(), play.anchor()), joined));
+            } catch (IOException e) {
+                LogUtils.getLogger().warn("Could not play audio sequence {}", play.key(), e);
+            }
+        });
+    }
+
     static void stop(AudioPackets.StopClip stop) {
+        SEQUENCES.removeIf(pending -> pending.play().key().equals(stop.key()));
         ClipSound sound = PLAYING.remove(stop.key());
         if (sound != null) {
             Minecraft.getInstance().getSoundManager().stop(sound);

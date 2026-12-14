@@ -92,4 +92,45 @@ public final class ClipDecoder {
         }
         return new Pcm(format, out);
     }
+
+    /** {@code pcm} at {@code rate}, by linear interpolation. */
+    public static Pcm resample(Pcm pcm, float rate) {
+        float from = pcm.format().getSampleRate();
+        if (Math.abs(from - rate) < 0.5f || pcm.bytes().length < 4) {
+            return pcm;
+        }
+        int in = pcm.bytes().length / 2;
+        int out = (int) Math.max(1, Math.round(in * (double) rate / from));
+        byte[] bytes = new byte[out * 2];
+        for (int i = 0; i < out; i++) {
+            double at = i * (double) from / rate;
+            int a = Math.min(in - 1, (int) at);
+            int b = Math.min(in - 1, a + 1);
+            double t = at - a;
+            short sa = (short) ((pcm.bytes()[a * 2] & 0xff) | (pcm.bytes()[a * 2 + 1] << 8));
+            short sb = (short) ((pcm.bytes()[b * 2] & 0xff) | (pcm.bytes()[b * 2 + 1] << 8));
+            short mixed = (short) Math.round(sa + (sb - sa) * t);
+            bytes[i * 2] = (byte) mixed;
+            bytes[i * 2 + 1] = (byte) (mixed >> 8);
+        }
+        return new Pcm(new AudioFormat(rate, 16, 1, true, false), bytes);
+    }
+
+    /** {@code millis} of silence at {@code rate}. */
+    public static Pcm silence(int millis, float rate) {
+        return new Pcm(new AudioFormat(rate, 16, 1, true, false), new byte[(int) (rate * millis / 1000) * 2]);
+    }
+
+    /** The parts one after the other as one gapless clip, at the highest of their rates (at least 8 kHz). */
+    public static Pcm join(java.util.List<Pcm> parts) {
+        float rate = 8000;
+        for (Pcm part : parts) {
+            rate = Math.max(rate, part.format().getSampleRate());
+        }
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        for (Pcm part : parts) {
+            all.writeBytes(resample(part, rate).bytes());
+        }
+        return new Pcm(new AudioFormat(rate, 16, 1, true, false), all.toByteArray());
+    }
 }
