@@ -5,8 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BlockEntityMixin",
-    "JukeboxBlockEntityMixin",
-    "ScheduleEditPacketMixin"
+    "JukeboxBlockEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -19,7 +18,6 @@
     "LibraryMixin",
     "SoundEngineAccessor",
     "SoundEngineMixin",
-    "SoundManagerAccessor",
-    "ScheduleScreenMixin"
+    "SoundManagerAccessor"
   ]
 }

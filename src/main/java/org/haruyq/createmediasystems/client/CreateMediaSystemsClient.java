@@ -6,7 +6,6 @@ import org.haruyq.createmediasystems.display.DisplayRenderer;
 import org.haruyq.createmediasystems.lighting.LightingControls;
 import org.haruyq.createmediasystems.lighting.LightingRenderer;
 import org.haruyq.createmediasystems.playback.ClientStreams;
-import org.haruyq.createmediasystems.train.TrainDetectorRenderer;
 import org.haruyq.createmediasystems.video.EqualizerFaders;
 
 import net.createmod.ponder.foundation.PonderIndex;
@@ -26,7 +25,7 @@ public class CreateMediaSystemsClient {
         RangeQuillHandler.register();
         DisplayRenderer.register(modBus);
         EqualizerFaders.register(modBus);
-        TrainDetectorRenderer.register(modBus);
+        org.haruyq.createmediasystems.api.ClientAudio.register();
         LightingControls.register();
         LightingRenderer.register(modBus);
     }
