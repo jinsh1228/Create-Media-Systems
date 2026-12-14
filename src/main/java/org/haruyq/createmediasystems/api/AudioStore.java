@@ -65,6 +65,55 @@ public final class AudioStore {
         }
     }
 
+    /**
+     * The length in seconds of an Ogg Vorbis file: the last page's granule position over the sample rate of the
+     * identification header. 0 if it can't be read.
+     */
+    public static float oggSeconds(byte[] data) {
+        try {
+            int ident = indexOf(data, new byte[] {1, 'v', 'o', 'r', 'b', 'i', 's'}, 0);
+            if (ident < 0 || ident + 16 > data.length) {
+                return 0;
+            }
+            int rate = (data[ident + 12] & 0xFF) | (data[ident + 13] & 0xFF) << 8 | (data[ident + 14] & 0xFF) << 16
+                    | (data[ident + 15] & 0xFF) << 24;
+            int page = -1;
+            for (int at = data.length - 14; at >= 0; at--) {
+                if (data[at] == 'O' && data[at + 1] == 'g' && data[at + 2] == 'g' && data[at + 3] == 'S') {
+                    page = at;
+                    break;
+                }
+            }
+            if (rate <= 0 || page < 0) {
+                return 0;
+            }
+            long granule = 0;
+            for (int i = 7; i >= 0; i--) {
+                granule = granule << 8 | (data[page + 6 + i] & 0xFF);
+            }
+            return granule > 0 ? (float) granule / rate : 0;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    private static int indexOf(byte[] data, byte[] what, int from) {
+        outer:
+        for (int i = from; i <= data.length - what.length; i++) {
+            for (int j = 0; j < what.length; j++) {
+                if (data[i + j] != what[j]) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
+    }
+
+    private static float secondsOf(String ext, byte[] data) {
+        return ext.equals("wav") ? wavSeconds(data) : oggSeconds(data);
+    }
+
     public static String sha256(byte[] data) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
@@ -110,7 +159,7 @@ public final class AudioStore {
             Files.write(file, data);
         }
         Files.writeString(folder.resolve(id + ".name"), clean, StandardCharsets.UTF_8);
-        return new AudioClip(id, clean, format.equals("wav") ? wavSeconds(data) : 0, data.length);
+        return new AudioClip(id, clean, secondsOf(format, data), data.length);
     }
 
     private static long total(Path folder) throws IOException {
@@ -133,7 +182,7 @@ public final class AudioStore {
                 String ext = dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
                 String id = dot < 0 ? fileName : fileName.substring(0, dot);
                 if ((ext.equals("wav") || ext.equals("ogg")) && isId(id)) {
-                    clips.add(new AudioClip(id, name(folder, id), ext.equals("wav") ? wavSecondsOf(file) : 0,
+                    clips.add(new AudioClip(id, name(folder, id), secondsOfFile(ext, file),
                             (int) file.toFile().length()));
                 }
             }
@@ -143,9 +192,9 @@ public final class AudioStore {
         return clips;
     }
 
-    private static float wavSecondsOf(Path file) {
+    private static float secondsOfFile(String ext, Path file) {
         try {
-            return wavSeconds(Files.readAllBytes(file));
+            return secondsOf(ext, Files.readAllBytes(file));
         } catch (IOException e) {
             return 0;
         }

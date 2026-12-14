@@ -88,6 +88,13 @@ class AudioApiTest {
     }
 
     @Test
+    void oggLengthComesFromItsLastPage() throws IOException {
+        ClipDecoder.Pcm pcm = ClipDecoder.decode(tone());
+        float decoded = pcm.bytes().length / (pcm.format().getFrameSize() * pcm.format().getFrameRate());
+        assertEquals(decoded, AudioStore.oggSeconds(tone()), 0.05f);
+    }
+
+    @Test
     void oggDecodes() throws IOException {
         ClipDecoder.Pcm pcm = ClipDecoder.decode(tone());
         assertTrue(pcm.bytes().length > 0);
